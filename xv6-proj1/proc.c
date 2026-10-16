@@ -149,7 +149,7 @@ userinit(void)
   acquire(&ptable.lock);
 
   p->state = RUNNABLE;
-
+  p->priority = 5;
   release(&ptable.lock);
 }
 
@@ -197,6 +197,7 @@ fork(void)
     return -1;
   }
   np->sz = curproc->sz;
+  np->priority = curproc->priority;
   np->parent = curproc;
   *np->tf = *curproc->tf;
 
@@ -544,6 +545,13 @@ setnice(int pid, int nice)
 
     /* ******************** */
     /* * WRITE YOUR CODE    */
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+      if(p->pid == pid){
+        p->priority = nice;
+        release(&ptable.lock);
+        return 0;
+      }
+    }
     /* ******************** */
 
     release(&ptable.lock);
@@ -558,6 +566,13 @@ getnice(int pid)
     
     /* ******************** */
     /* * WRITE YOUR CODE    */
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+      if(p->pid == pid){
+        int nice = p->priority;
+        release(&ptable.lock);
+        return nice;
+      }
+    }
     /* ******************** */
 
     release(&ptable.lock);
@@ -573,6 +588,31 @@ ps(void)
 
     /* ******************** */
     /* * WRITE YOUR CODE    */
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+      if(p->state == UNUSED)
+        continue;
+      int ppid;
+      if(p->parent == 0)
+        ppid = -1;
+      else
+        ppid = p->parent->pid;
+
+      char *state;
+      if(p->state == SLEEPING)
+        state = "SLEEPING";
+      else if(p->state == RUNNABLE)
+        state = "RUNNABLE";
+      else if(p->state == RUNNING)
+        state = "RUNNING";
+      else if(p->state == EMBRYO)
+        state = "EMBRYO";
+      else if(p->state == ZOMBIE)
+        state = "ZOMBIE";
+      else
+        state = "UNKNOWN";
+
+      cprintf("%s\t%d\t%d\t%d\t%d\t%s\n", p->name, p->pid, ppid, p->sz, p->priority, state);
+    }
     /* ******************** */
 
     release(&ptable.lock);
