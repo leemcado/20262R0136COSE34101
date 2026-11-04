@@ -261,7 +261,8 @@ fork(void)
   enqueue(np);
 
   release(&ptable.lock);
-
+   // R3: 새 프로세스가 우선순위를 바꾸면 재스케줄
+  yield();
   return pid;
 }
 
