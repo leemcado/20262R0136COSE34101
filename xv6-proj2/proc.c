@@ -11,7 +11,42 @@ struct {
   struct spinlock lock;
   struct proc proc[NPROC];
 } ptable;
+// 우선순위 ready queue
+struct {
+  struct proc *q[NPROC];
+  int n;
+} rqueue;
 
+//낮은 우선순위 먼저, 같으면 pid가 큰쪽 먼저
+static void
+enqueue(struct proc *p)
+{
+  int i;
+  for(i = rqueue.n; i > 0; i--){
+    struct proc *c = rqueue.q[i-1];
+    if(c->priority < p->priority ||
+       (c->priority == p->priority && c->pid > p->pid))
+      break;
+    rqueue.q[i] = c;
+  }
+  rqueue.q[i] = p;
+  rqueue.n++;
+}
+
+// 가장 높은 우선순위 프로세스 처리 
+static struct proc*
+dequeue(void)
+{
+  int i;
+  struct proc *p;
+  if(rqueue.n == 0)
+    return 0;
+  p = rqueue.q[0];
+  for(i = 0; i < rqueue.n - 1; i++)
+    rqueue.q[i] = rqueue.q[i+1];
+  rqueue.n--;
+  return p;
+}
 static struct proc *initproc;
 
 int nextpid = 1;
@@ -151,6 +186,7 @@ userinit(void)
   acquire(&ptable.lock);
 
   p->state = RUNNABLE;
+  enqueue(p);
 
   release(&ptable.lock);
 }
@@ -222,6 +258,7 @@ fork(void)
   acquire(&ptable.lock);
 
   np->state = RUNNABLE;
+  enqueue(np);
 
   release(&ptable.lock);
 
@@ -332,20 +369,14 @@ scheduler(void)
   struct proc *p;
   struct cpu *c = mycpu();
   c->proc = 0;
-  
+
   for(;;){
-    // Enable interrupts on this processor.
     sti();
 
-    // Loop over process table looking for process to run.
     acquire(&ptable.lock);
-    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-      if(p->state != RUNNABLE)
-        continue;
-
-      // Switch to chosen process.  It is the process's job
-      // to release ptable.lock and then reacquire it
-      // before jumping back to us.
+    // R2: 레디큐에서 가장 우선순위 높은 프로세스 가져오기
+    p = dequeue();
+    if(p != 0){
       c->proc = p;
       switchuvm(p);
       p->state = RUNNING;
@@ -353,12 +384,9 @@ scheduler(void)
       swtch(&(c->scheduler), p->context);
       switchkvm();
 
-      // Process is done running for now.
-      // It should have changed its p->state before coming back.
       c->proc = 0;
     }
     release(&ptable.lock);
-
   }
 }
 
