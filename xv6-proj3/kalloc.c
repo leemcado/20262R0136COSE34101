@@ -70,7 +70,11 @@ kfree(char *v)
 
   if((uint)v % PGSIZE || v < end || V2P(v) >= PHYSTOP)
     panic("kfree");
-
+  //아무 프로세스도 안쓸떄만 
+  if(get_refcount(V2P(v)) > 0)
+    dec_refcount(V2P(v));
+  if(get_refcount(V2P(v)) > 0)
+    return;
   // Fill with junk to catch dangling refs.
   memset(v, 1, PGSIZE);
 
@@ -104,6 +108,9 @@ kalloc(void)
 
   if(kmem.use_lock)
     release(&kmem.lock);
+  //초기할당  
+  if(r)
+    inc_refcount(V2P((uint)r));
   return (char*)r;
 }
 
@@ -112,21 +119,19 @@ freemem(void)
 {
   return pmem.num_free_pages;
 }
-
 uint
+//몇개의 프로세스가 공유할지 관리하는 refcount코드
 get_refcount(uint pa)
 {
-  return 0;
+  return pmem.refcount[pa >> PGSHIFT];
 }
-
 void
 inc_refcount(uint pa)
 {
-  return;
+  pmem.refcount[pa >> PGSHIFT]++;
 }
-
-void  
+void
 dec_refcount(uint pa)
 {
-  return;
+  pmem.refcount[pa >> PGSHIFT]--;
 }
