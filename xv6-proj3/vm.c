@@ -332,7 +332,7 @@ copyuvm(pde_t *pgdir, uint sz)
     pa = PTE_ADDR(*pte);
     flags = PTE_FLAGS(*pte);
 
-    //같은 물리 페이지의 child points
+    //같은 물리 페이지의 child points CoW
     if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0)
       goto bad;
 
@@ -392,14 +392,40 @@ void
 page_fault(void)
 {
   uint va = rcr2();
-  if(va < 0) {
-    panic("Invalid access");
+  pte_t *pte;
+  uint pa, flags;
+  char *mem;
+  struct proc *curproc = myproc();
+
+  // user-space만 CoW page
+  if(va >= KERNBASE || (pte = walkpgdir(curproc->pgdir, (void*)va, 0)) == 0){
+    curproc->killed = 1;
     return;
   }
-  
-  return;
-}
+  if(!(*pte & PTE_P)){
+    curproc->killed = 1;
+    return;
+  }
 
+  pa = PTE_ADDR(*pte);
+  flags = PTE_FLAGS(*pte);
+
+  if(get_refcount(pa) > 1){
+    // shared page
+    if((mem = kalloc()) == 0){
+      curproc->killed = 1;
+      return;
+    }
+    memmove(mem, (char*)P2V(pa), PGSIZE);
+    *pte = V2P(mem) | flags | PTE_W | PTE_P;
+    dec_refcount(pa);         
+  } else {
+    // sole owner
+    *pte |= PTE_W;
+  }
+
+  lcr3(V2P(curproc->pgdir));   // TLB flush
+}
 //PAGEBREAK!
 // Blank page.
 //PAGEBREAK!
