@@ -425,6 +425,7 @@ bmap(struct inode *ip, uint bn)
 }
 
 // Truncate inode (discard contents).
+// 직접, 단일 간접, 이중 간접 블록 모두 해제
 // Only called when the inode has no links
 // to it (no directory entries referring to it)
 // and has no in-memory reference to it (is
